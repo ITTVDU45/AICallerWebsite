@@ -1,0 +1,332 @@
+1) Ziele & Stack
+
+Next.js App Router (Server/Client Components, Streaming, Route-Handlers) – state of the art. 
+Next.js
++2
+Next.js
++2
+
+Tailwind CSS für Design-System via Utility-Klassen + Tokens. 
+Tailwind CSS
+Next.js
+
+Motion (Framer Motion Nachfolger „Motion for React“) für performante, deklarative Animationen (hover/scroll, reduzierte Bundle-Size). 
+motion.dev
++1
+
+React-Phone-Number-Input (+ libphonenumber-js) im Hero, um Nummern sauber im E.164-Format zu erfassen. 
+npm
++1
+
+2) Projektstruktur (App Router)
+/app
+  /(marketing)
+    page.tsx
+    layout.tsx
+    opengraph-image.tsx
+    twitter-image.tsx
+  /api
+    /callback/route.ts        // n8n Webhook forward
+  /legal
+    datenschutz/page.tsx
+    impressum/page.tsx
+/components
+  Hero.tsx
+  TrustLogos.tsx
+  FeatureSplit.tsx
+  UseCases.tsx
+  Benefits.tsx
+  HowItWorks.tsx
+  FeaturesGrid.tsx
+  CTA.tsx
+  Pricing.tsx
+  Testimonials.tsx
+  FAQ.tsx
+  Footer.tsx
+/lib
+  validations.ts
+  analytics.ts
+/styles
+  globals.css
+/tailwind.config.ts
+
+
+Warum App Router? Server Components, klare Layout-Konventionen, parallele Segmente – ideal für Marketing-Seiten + API in einem Repo. 
+Next.js
++1
+
+3) Design-System (Tailwind)
+
+Designprinzip: wenige Farben, viel Weißraum, Glassmorphism + sanfte Gradients, leichte Schatten, Blur.
+
+Tailwind Setup (aktuelle Next-Guides): installieren, @tailwindcss/postcss aktivieren, in globals.css importieren. 
+Tailwind CSS
+Next.js
+
+Tokens (Beispiel – tailwind.config.ts)
+
+import type { Config } from "tailwindcss";
+export default {
+  content: ["./app/**/*.{ts,tsx}", "./components/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      colors: {
+        brand: {
+          50: "#E9FBF4",
+          500: "#10B981", // Akzent (TechVision-Grün o.ä.)
+          600: "#0EA371",
+          900: "#064E3B"
+        },
+        // für dunklen Glas-Footer
+        ink: { 900: "#0B0F14" }
+      },
+      borderRadius: { xl: "1rem", "2xl": "1.25rem" },
+      boxShadow: {
+        glass: "0 8px 32px rgba(0,0,0,.10)",
+      },
+      backdropBlur: { xs: '2px' }
+    }
+  },
+  plugins: [],
+} satisfies Config;
+
+
+Glass-Card Utility (global CSS)
+
+/* styles/globals.css */
+@import "tailwindcss";
+.glass {
+  background: rgba(255,255,255,0.12);
+  border: 1px solid rgba(255,255,255,0.18);
+  backdrop-filter: blur(10px);
+}
+
+4) Hero mit Telefon-Eingabe & n8n-Anbindung
+
+Warum react-phone-number-input? Liefert E.164-Werte & saubere Validierung, baut auf libphonenumber-js auf. 
+npm
++1
+
+// components/Hero.tsx
+"use client";
+
+import { useState } from "react";
+import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
+import "react-phone-number-input/style.css";
+
+export default function Hero() {
+  const [phone, setPhone] = useState<string | undefined>();
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!phone || !isValidPhoneNumber(phone)) return alert("Bitte gültige Nummer eingeben.");
+    const res = await fetch("/api/callback", {
+      method: "POST",
+      body: JSON.stringify({ phone }),
+      headers: { "Content-Type": "application/json" },
+    });
+    if (!res.ok) return alert("Fehler – bitte später erneut versuchen.");
+    alert("Danke! Wir rufen gleich an.");
+  }
+
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-20 grid md:grid-cols-2 gap-10 items-center">
+      <div>
+        <h1 className="text-4xl md:text-5xl font-semibold">Ihr KI-Telefonassistent – 24/7 erreichbar.</h1>
+        <p className="mt-4 text-lg text-gray-600">
+          Mehr Anfragen. Weniger Rückrufe. Endlich eine Telefonassistenz, die Ihr Business versteht.
+        </p>
+        <form onSubmit={onSubmit} className="mt-6 flex gap-3 items-center">
+          <div className="glass rounded-2xl px-3 py-2 shadow-glass w-full">
+            <PhoneInput
+              defaultCountry="DE"
+              placeholder="Telefonnummer"
+              value={phone}
+              onChange={setPhone}
+              className="[&>input]:w-full [&>input]:bg-transparent"
+            />
+          </div>
+          <button className="rounded-2xl bg-black text-white px-5 py-3 font-semibold">Test-Rückruf starten</button>
+        </form>
+        <p className="mt-3 text-sm text-gray-500">Kostenlos & unverbindlich. DSGVO-konform. Jederzeit deaktivierbar.</p>
+      </div>
+
+      {/* Hintergrund-Visual: sanfter Gradient + Glass-Card */}
+      <div className="relative h-80 rounded-3xl bg-gradient-to-br from-brand-50 to-white glass shadow-glass flex items-center justify-center">
+        <div className="text-gray-500">Waveform / Call-UI Visual</div>
+      </div>
+    </section>
+  );
+}
+
+
+API-Route → n8n Webhook:
+In app/api/callback/route.ts den POST an deinen n8n-Webhook forwarden.
+
+// app/api/callback/route.ts
+import { NextRequest, NextResponse } from "next/server";
+
+export async function POST(req: NextRequest) {
+  const { phone } = await req.json();
+  if (!phone) return NextResponse.json({ ok: false }, { status: 400 });
+
+  // n8n Webhook (ENV anpassen)
+  const resp = await fetch(process.env.N8N_WEBHOOK_URL!, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ phone }),
+    // kurze Timeout-Strategie, kein Blocking des UI
+  });
+
+  return NextResponse.json({ ok: resp.ok });
+}
+
+5) Animation (dezent & edel)
+
+Nutze Motion for React für Hover/Scroll-Transitions (leichte translate/opacity, Stagger auf Cards). Vorteil: sehr schlanke API, performant. 
+motion.dev
++1
+
+Beispiel (Card Fade-Up on View)
+
+"use client";
+import { motion } from "motion/react";
+
+export function FadeIn({ children }: { children: React.ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.3 }}
+      transition={{ duration: 0.5, ease: "easeOut" }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+
+Background-Animation (TypeScript)
+
+Sanfter radial-Gradient der sich langsam bewegt/rotiert (CSS keyframes) + Glass-Panels darüber.
+
+Optional: „cursor spotlight“ (radial-gradient mask folgt dem Cursor) – subtil, GPU-freundlich.
+
+6) SEO, Social & Metadaten
+
+Metadata API im App Router (Titel, Beschreibung, canonical, OG/Twitter). 
+Next.js
+
+Dynamische OG/Twitter-Images je Route (z. B. Pricing, Features) – hilft stark beim Teilen. 
+Next.js
++1
+cruip.com
+
+// app/layout.tsx
+export const metadata = {
+  metadataBase: new URL("https://deine-domain.de"), // wichtig für OG-Resolves
+  title: "KI-Caller – Nie wieder Anrufe verpassen",
+  description: "24/7 Telefonassistenz mit Terminbuchung & Qualifizierung.",
+  openGraph: { type: "website", siteName: "KI-Caller" },
+  twitter: { card: "summary_large_image" },
+};
+
+
+(Hinweis: metadataBase beugt OG-Warnungen vor.) 
+Stack Overflow
+
+7) Performance & Core Web Vitals
+
+Ziele: LCP ≤ 2.5s, CLS < 0.1, INP gut. 
+web.dev
++1
+Google for Developers
+
+Maßnahmen:
+
+First-paint Element (Hero H1 + Button) Server-rendern; Bilder via next/image. 
+Next.js
+
+Fonts per Next Font optimieren (Subsets, display: swap). 
+Next.js
+
+Animations dezent, keine Main-Thread-Blocker; Motion statt schwerer Frameworks. 
+motion.dev
+
+OG-Images generieren serverseitig (keine großen Client-Libs). 
+Next.js
+
+8) Accessibility
+
+Farbkontraste für Text auf Glas/Gradient prüfen (mind. WCAG AA).
+
+Motion reduzieren bei prefers-reduced-motion. Motion bietet Accessibility-Guides. 
+motion.dev
+
+9) Komponenten-Baukasten (kurz)
+
+TrustLogos: monochrome Logos, auf Hover Farbe/Glow.
+
+FeatureSplit: Bild/Text im Wechsel (Scroll Fade-In).
+
+UseCases Grid: 3–6 Cards, je Branche.
+
+HowItWorks: 4 Steps, nummeriert, Icons + Micro-Motion.
+
+FeaturesGrid: 6–12 Bullet-Features.
+
+Pricing: 3 Pläne, Minuten-Staffel unten – klar & transparent. (Per-Minute nach Vorbild großer Voice-Agenten.) 
+Next.js
++1
+
+Testimonials: kurze Zitate + Logos.
+
+FAQ: aufklappbar; optional Schema.org FAQPage JSON-LD (bessere Darstellung in der Suche). 
+Next.js
+
+10) Recht & DSGVO (Kurz)
+
+Consent-Banner (nur notwendige Cookies ohne Einwilligung).
+
+Aufzeichnung/Transkript klar erläutern (Einwilligung/Ansage, je nach Fall).
+
+Impressum/Datenschutz als eigene /legal-Routen. (rechtlich prüfen)
+
+11) Deployment & Monitoring
+
+Vercel oder eigener Server; Edge-Caching aktivieren, Bild-Optimierung. (Next.js Best Practices) 
+Next.js
+
+RUM/Monitoring: GA4 + CWV-Tracking, ggf. WebPageTest/Field Data – kontinuierlich auf LCP/INP/CLS schauen. 
+web.dev
+nitropack.io
+
+12) Quickstart – Befehle
+# Projekt anlegen
+npx create-next-app@latest ki-caller --ts
+cd ki-caller
+
+# Tailwind
+npm i -D tailwindcss @tailwindcss/postcss
+# (PostCSS/Tailwind gemäß Guide einrichten)
+# -> Docs siehe Tailwind + Next.js Guide
+# Start:
+npm run dev
+
+
+Next.js
+Tailwind CSS
+
+13) Nächste Ausbaustufen (optional)
+
+Dynamic Theming (hell/dunkel), ThemeSwitcher.
+
+Live-Status im Hero (z. B. „Agent ist online“ leichte Pulse-Animation).
+
+OG-Image-Renderer je Route (Previews mit Preis/USP). 
+Next.js
++1
+
+Mehrsprachigkeit (i18n) falls DACH/EN.
+
+A/B-Tests für Hero-Claim & CTA-Wording.
